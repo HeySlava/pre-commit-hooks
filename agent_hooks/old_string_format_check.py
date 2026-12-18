@@ -13,20 +13,49 @@ OLD_FORMAT_RE = re.compile(
     r'[-+0-9#*. ]*'
     r'[diouxXeEfFgGaAcrs]',
 )
+LOGGING_METHODS = frozenset({
+    'critical',
+    'debug',
+    'error',
+    'exception',
+    'fatal',
+    'info',
+    'warn',
+    'warning',
+})
+
+
+def _logging_message(node: ast.Call) -> ast.expr | None:
+    if not isinstance(node.func, ast.Attribute):
+        return None
+    if node.func.attr == 'log':
+        if len(node.args) >= 3:
+            return node.args[1]
+        return None
+    if node.func.attr in LOGGING_METHODS and len(node.args) >= 2:
+        return node.args[0]
+    return None
+
+
+def _format_string(node: ast.AST) -> ast.expr | None:
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
+        return node.left
+    if isinstance(node, ast.Call):
+        return _logging_message(node)
+    return None
 
 
 def check(source: str, path: str) -> list[str]:
     errors: list[str] = []
     for node in ast.walk(ast.parse(source)):
-        if not isinstance(node, ast.BinOp):
+        if not isinstance(node, (ast.BinOp, ast.Call)):
             continue
-        if not isinstance(node.op, ast.Mod):
+        format_string = _format_string(node)
+        if not isinstance(format_string, ast.Constant):
             continue
-        if not isinstance(node.left, ast.Constant):
+        if not isinstance(format_string.value, str):
             continue
-        if not isinstance(node.left.value, str):
-            continue
-        if OLD_FORMAT_RE.search(node.left.value):
+        if OLD_FORMAT_RE.search(format_string.value):
             errors.append(
                 f'{path}:{node.lineno}: old-style string formatting with %',
             )

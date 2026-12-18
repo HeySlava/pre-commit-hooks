@@ -45,6 +45,43 @@ def test_percent_in_plain_string_no_op_ok():
     assert check('x = "100%"\n', 'a.py') == []
 
 
+def test_logging_percent_formatting_fails():
+    source = (
+        'logger.warning(\n'
+        "    'Rate limited while editing %s; retrying in %s seconds',\n"
+        '    inline_message_id,\n'
+        '    delay,\n'
+        ')\n'
+    )
+    errors = check(source, 'a.py')
+    assert errors == ['a.py:1: old-style string formatting with %']
+
+
+def test_logging_concatenated_percent_formatting_fails():
+    source = (
+        'logger.info(\n'
+        "    'Removing dead publication %s: '\n"
+        "    '%s',\n"
+        '    inline_message_id,\n'
+        '    error,\n'
+        ')\n'
+    )
+    assert len(check(source, 'a.py')) == 1
+
+
+def test_logging_log_percent_formatting_fails():
+    source = 'logging.log(logging.INFO, "hello %s", name)\n'
+    assert len(check(source, 'a.py')) == 1
+
+
+def test_logging_percent_without_format_args_ok():
+    assert check('logger.warning("100%% complete")\n', 'a.py') == []
+
+
+def test_non_logging_percent_args_ok():
+    assert check('print("hello %s", name)\n', 'a.py') == []
+
+
 def test_main_returns_nonzero(tmp_path):
     bad = tmp_path / 'bad.py'
     bad.write_text('x = "%s" % 1\n')
